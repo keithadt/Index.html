@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Rep Pay Calculator</title>
+<style>
+  :root { --bg:#0b1220; --card:#121a2b; --ink:#eaf0ff; --muted:#a9b5d1; --accent:#ffd24d; --line:#23304a; }
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,Segoe UI,Roboto,Helvetica,Arial}
+  .wrap{max-width:1100px;margin:32px auto;padding:0 16px}
+  h1{font-size:28px;margin:0 0 8px} p.sub{margin:0 0 24px;color:var(--muted)}
+  .tabs{display:flex;gap:8px;margin:0 0 16px}
+  .tab{padding:10px 14px;border:1px solid var(--line);border-radius:8px;background:var(--card);cursor:pointer;color:var(--muted)}
+  .tab.active{color:#000;background:var(--accent);border-color:var(--accent)}
+  .grid{display:grid;gap:12px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+  input[type="number"], input[type="text"], select{
+    width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:#0e1526;color:var(--ink)}
+  .check{display:flex;align-items:center;gap:8px;margin-top:8px}
+  .equip-grid{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:8px;align-items:center}
+  .equip-grid div{border-bottom:1px dashed var(--line);padding:6px 0}
+  .equip-grid .head{font-size:12px;color:var(--muted);border-bottom:1px solid var(--line)}
+  .totals{display:grid;gap:6px;margin-top:10px}
+  .totals div{display:flex;justify-content:space-between}
+  .strong{font-weight:700}
+  .accent{color:var(--accent)}
+  .btn{display:inline-block;margin-top:10px;padding:10px 14px;border-radius:8px;background:var(--accent);color:#000;font-weight:700;border:none;cursor:pointer}
+  .muted{color:var(--muted)}
+  @media (max-width:800px){ .row{grid-template-columns:1fr} .equip-grid{grid-template-columns:1.4fr .8fr .8fr .8fr}}
+  code.small{font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Rep Pay Calculator</h1>
+  <p class="sub">Alarms (ADT) + Solar payout. Configurable. Mobile-friendly.</p>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="alarms">Alarms</button>
+    <button class="tab" data-tab="solar">Solar</button>
+  </div>
+
+  <!-- Alarms Card -->
+  <div class="card grid" id="alarms">
+    <div class="row">
+      <div>
+        <label>Credit Score</label>
+        <input id="a_score" type="number" min="300" max="900" value="760" />
+      </div>
+      <div>
+        <label>RMR ($/mo)</label>
+        <input id="a_rmr" type="number" step="0.01" value="69.99" />
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <label>In-Person or Remote</label>
+        <select id="a_mode">
+          <option value="inperson">In-Person (no remote deduct)</option>
+          <option value="remote">Remote (−1 multiple)</option>
+        </select>
+      </div>
+      <div>
+        <label>Include Labor Deduction?</label>
+        <div class="check">
+          <input id="a_labor_on" type="checkbox" />
+          <span class="muted">Labor per job</span>
+          <input id="a_labor_amt" type="number" step="0.01" value="250" style="max-width:120px;margin-left:8px" />
+        </div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label>Fundable Factor (defaults to 0.9118)</label>
+        <input id="a_fundable_factor" type="number" step="0.0001" value="0.9118" />
+        <div class="muted" style="margin-top:6px">Derived from your file: 63.74 ÷ 69.99</div>
+      </div>
+      <div>
+        <label>Holdback (multiple)</label>
+        <input id="a_holdback" type="number" step="0.1" value="1.5" />
+      </div>
+    </div>
+
+    <div class="card" style="background:#0e1526">
+      <div class="muted" style="margin-bottom:8px">Score → Multiple (editable)</div>
+      <div class="row">
+        <textarea id="a_tiers" style="width:100%;height:120px;background:#0b1120;color:#eaf0ff;border:1px solid var(--line);border-radius:8px;padding:10px" spellcheck="false">{ 
+  "795": {"label":"A+","multiple":38},
+  "760": {"label":"A","multiple":37},
+  "705": {"label":"B","multiple":36.5},
+  "665": {"label":"B-","multiple":36},
+  "640": {"label":"D","multiple":32.5},
+  "600": {"label":"E","multiple":32},
+  "560": {"label":"Bulk","multiple":25.5}
+}</textarea>
+      </div>
+      <div class="muted" style="margin-top:6px"><code class="small">Tiers are evaluated from highest score down; first score ≤ customer score is used.</code></div>
+    </div>
+
+    <div class="card" style="background:#0e1526">
+      <div class="muted" style="margin-bottom:8px">Equipment Catalog (editable)</div>
+      <div class="equip-grid" id="equip_head">
+        <div class="head">Item</div><div class="head">Qty</div><div class="head">Cost</div><div class="head">Labor</div>
+      </div>
+      <div class="equip-grid" id="equip_rows"></div>
+      <button class="btn" id="add_item">+ Add Line</button>
+      <div class="muted" style="margin-top:8px"><code class="small">Set Qty to what you give away. Cost/Labor per unit.</code></div>
+    </div>
+
+    <div class="totals">
+      <div><span>Tier</span><span id="a_tier_lbl" class="accent">—</span></div>
+      <div><span>Multiple</span><span id="a_multiple">—</span></div>
+      <div><span>Fundable ($)</span><span id="a_fundable">—</span></div>
+      <div><span>Base = (Multiple − Holdback − Remote) × Fundable</span><span id="a_base">—</span></div>
+      <div><span>Equipment Deduction</span><span id="a_equip_total">—</span></div>
+      <div id="labor_row" style="display:flex;justify-content:space-between"><span>Labor Deduction</span><span id="a_labor_total">—</span></div>
+      <div class="strong"><span>Final Payout</span><span id="a_payout" class="accent">—</span></div>
+    </div>
+  </div>
+
+  <!-- Solar Card -->
+  <div class="card grid" id="solar" style="display:none">
+    <div class="row">
+      <div>
+        <label>System Size (kW)</label>
+        <input id="s_kw" type="number" step="0.1" value="6.0" />
+      </div>
+      <div>
+        <label>Payout ($ per kW)</label>
+        <input id="s_payout_per_kw" type="number" step="1" value="300" />
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <label>Closer Split (%)</label>
+        <input id="s_split" type="number" step="0.1" value="100" />
+      </div>
+      <div>
+        <label>Any Fixed Deductions ($)</label>
+        <input id="s_deduct" type="number" step="1" value="0" />
+      </div>
+    </div>
+    <div class="totals">
+      <div><span>Gross Payout</span><span id="s_gross">—</span></div>
+      <div><span>After Split</span><span id="s_after_split">—</span></div>
+      <div class="strong"><span>Final Payout</span><span id="s_final" class="accent">—</span></div>
+    </div>
+  </div>
+</div>
+
+<script>
+/*** CONFIG ***/
+const defaultEquip = [
+  { name:"ADT Command System", qty:1, cost:221.45, labor:175.00 },
+  { name:"Wireless Door/Window Sensor", qty:0, cost:9.06, labor:0.00 },
+  { name:"Wireless Motion Detector", qty:0, cost:22.15, labor:0.00 },
+  { name:"Wireless Smoke Detector", qty:0, cost:32.96, labor:0.00 },
+  { name:"Google Video Doorbell", qty:0, cost:109.99, labor:25.00 },
+  { name:"Outdoor Camera (GVP)", qty:0, cost:170.00, labor:25.00 },
+  { name:"Google Thermostat", qty:0, cost:230.00, labor:0.00 }
+];
+
+// State helpers
+const $ = (s)=>document.querySelector(s);
+const $$ = (s)=>Array.from(document.querySelectorAll(s));
+const fmt = (n)=>isFinite(n)? n.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}):"—";
+
+// Tabs
+$$('.tab').forEach(b=>{
+  b.addEventListener('click', ()=>{
+    $$('.tab').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active');
+    const tab=b.dataset.tab;
+    $('#alarms').style.display = tab==='alarms'?'grid':'none';
+    $('#solar').style.display  = tab==='solar'?'grid':'none';
+  });
+});
+
+// Build equipment UI
+const equipRows = $('#equip_rows');
+function loadEquip() {
+  equipRows.innerHTML='';
+  const data = JSON.parse(localStorage.getItem('equip') || JSON.stringify(defaultEquip));
+  data.forEach((it, idx)=>{
+    const row = document.createElement('div'); row.className='equip-grid';
+    row.innerHTML = `
+      <div><input type="text" value="${it.name}" data-idx="${idx}" data-k="name" /></div>
+      <div><input type="number" step="1" value="${it.qty}" data-idx="${idx}" data-k="qty" /></div>
+      <div><input type="number" step="0.01" value="${it.cost}" data-idx="${idx}" data-k="cost" /></div>
+      <div><input type="number" step="0.01" value="${it.labor}" data-idx="${idx}" data-k="labor" /></div>`;
+    equipRows.appendChild(row);
+  });
+  equipRows.querySelectorAll('input').forEach(inp=>inp.addEventListener('input', saveEquip));
+  calcAlarms();
+}
+function saveEquip(){
+  const data = JSON.parse(localStorage.getItem('equip') || JSON.stringify(defaultEquip));
+  const idx = +this.dataset.idx, k = this.dataset.k;
+  if (k==='name') data[idx][k]=this.value;
+  else data[idx][k]= +this.value;
+  localStorage.setItem('equip', JSON.stringify(data));
+  calcAlarms();
+}
+$('#add_item').addEventListener('click', ()=>{
+  const data = JSON.parse(localStorage.getItem('equip') || JSON.stringify(defaultEquip));
+  data.push({name:"Custom Item", qty:0, cost:0, labor:0});
+  localStorage.setItem('equip', JSON.stringify(data));
+  loadEquip();
+});
+
+// Get tier multiple based on score
+function parseTiers(){
+  try{ return JSON.parse($('#a_tiers').value); }catch(e){ return {}; }
+}
+function tierForScore(score){
+  const tiers = parseTiers();
+  const keys = Object.keys(tiers).map(k=>+k).sort((a,b)=>b-a); // high→low
+  for (const k of keys){
+    if (score >= k){
+      return { label: tiers[k].label, multiple: +tiers[k].multiple };
+    }
+  }
+  return { label:"N/A", multiple: 0 };
+}
+
+// Alarms calc
+['a_score','a_rmr','a_mode','a_fundable_factor','a_holdback','a_labor_on','a_labor_amt','a_tiers'].forEach(id=>{
+  const el = $('#'+id);
+  el.addEventListener('input', calcAlarms);
+  if (el.type==='checkbox') el.addEventListener('change', calcAlarms);
+});
+function calcAlarms(){
+  const score = +$('#a_score').value || 0;
+  const rmr = +$('#a_rmr').value || 0;
+  const fundableFactor = +$('#a_fundable_factor').value || 0.9118;
+  const holdback = +$('#a_holdback').value || 1.5;
+  const remote = ($('#a_mode').value==='remote') ? 1.0 : 0.0;
+  const laborOn = $('#a_labor_on').checked;
+  const laborAmt = laborOn ? (+$('#a_labor_amt').value||0) : 0;
+
+  const tier = tierForScore(score);
+  $('#a_tier_lbl').textContent = tier.label;
+  $('#a_multiple').textContent = fmt(tier.multiple);
+
+  const fundable = rmr * fundableFactor;
+  $('#a_fundable').textContent = fmt(fundable);
+
+  // Equipment totals
+  const items = JSON.parse(localStorage.getItem('equip') || JSON.stringify(defaultEquip));
+  let equipTotal = 0;
+  items.forEach(it=>{
+    equipTotal += (+it.qty||0) * ((+it.cost||0) + (+it.labor||0));
+  });
+  $('#a_equip_total').textContent = '-$'+fmt(equipTotal);
+  $('#labor_row').style.display = laborOn ? 'flex':'none';
+  $('#a_labor_total').textContent = laborOn ? ('-$'+fmt(laborAmt)) : '—';
+
+  const baseMultiple = Math.max(0, (tier.multiple - holdback - remote));
+  const base = baseMultiple * fundable;
+  $('#a_base').textContent = fmt(base);
+
+  const payout = base - equipTotal - laborAmt;
+  $('#a_payout').textContent = '$'+fmt(payout);
+}
+
+// Solar calc
+['s_kw','s_payout_per_kw','s_split','s_deduct'].forEach(id=>$('#'+id).addEventListener('input', calcSolar));
+function calcSolar(){
+  const kw = +$('#s_kw').value || 0;
+  const perKw = +$('#s_payout_per_kw').value || 0;
+  const split = (+$('#s_split').value || 100)/100;
+  const deduct = +$('#s_deduct').value || 0;
+
+  const gross = kw * perKw;
+  const afterSplit = gross * split;
+  const final = afterSplit - deduct;
+
+  $('#s_gross').textContent = '$'+fmt(gross);
+  $('#s_after_split').textContent = '$'+fmt(afterSplit);
+  $('#s_final').textContent = '$'+fmt(final);
+}
+
+// Persist basic config in localStorage
+['a_tiers','a_fundable_factor','a_holdback'].forEach(id=>{
+  const el=$('#'+id);
+  const key='cfg_'+id;
+  if (localStorage.getItem(key)) el.value = localStorage.getItem(key);
+  el.addEventListener('input', ()=>localStorage.setItem(key, el.value));
+});
+if (localStorage.getItem('cfg_a_fundable_factor')) $('#a_fundable_factor').value = localStorage.getItem('cfg_a_fundable_factor');
+if (localStorage.getItem('cfg_a_holdback')) $('#a_holdback').value = localStorage.getItem('cfg_a_holdback');
+
+// Init
+loadEquip();
+calcAlarms();
+calcSolar();
+</script>
+</body>
+</html>
